@@ -109,17 +109,3 @@ Les captures suivantes documentent le pipeline exécuté et sa planification dan
 
 ![Modèle sémantique Power BI](imgs/simantic%20model.png)
 
-## Points d’attention
-
-- La météo historique utilisée pour l’apprentissage représente des observations passées. Pour l’inférence, le notebook dédié interroge une prévision météo et construit les caractéristiques à l’heure cible.
-- Les coordonnées météo sont des points représentatifs des zones. Leur précision et leur cohérence avec les zones TLC méritent une validation métier.
-- Le nettoyage Silver supprime notamment les lignes comportant des valeurs manquantes. Cette règle stricte peut écarter des trajets valides ; les rapports d’audit doivent être examinés avant de relancer une écriture en mode remplacement.
-- Les heures locales de la grille ne distinguent pas les deux occurrences de l’heure lors du changement d’heure d’automne. Une utilisation opérationnelle sensible à cette distinction doit s’appuyer sur des horodatages désambiguïsés.
-- Les notebooks sont conçus pour Fabric et dépendent des tables Delta et des services externes mentionnés. Ils ne s’exécutent pas tels quels dans un environnement Python local sans adaptation.
-
-## Améliorations possibles
-
-- Orchestrer automatiquement les notebooks dans un pipeline Fabric et superviser les exécutions.
-- Valider régulièrement la qualité des données, la couverture météo et la dérive des erreurs par zone.
-- Confirmer les conventions de calendrier, les coordonnées météo et la gestion du changement d’heure avec les utilisateurs métier.
-- Enrichir le rapport Power BI avec les prévisions courantes et des indicateurs de qualité opérationnelle.
