@@ -1,113 +1,125 @@
-# Prédiction de la demande de taxis à New York avec Microsoft Fabric
+# Prévision de la demande de taxis à New York
 
-## Présentation et objectif
+[![Microsoft Fabric](https://img.shields.io/badge/Microsoft%20Fabric-742774?logo=microsoft-fabric&logoColor=white)](https://www.microsoft.com/microsoft-fabric)
+[![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Apache Spark](https://img.shields.io/badge/Apache%20Spark-E25A1C?logo=apachespark&logoColor=white)](https://spark.apache.org/)
+[![Delta Lake](https://img.shields.io/badge/Delta%20Lake-003366?logo=delta&logoColor=white)](https://delta.io/)
+[![MLflow](https://img.shields.io/badge/MLflow-0194E2?logo=mlflow&logoColor=white)](https://mlflow.org/)
+[![Power BI](https://img.shields.io/badge/Power%20BI-F2C811?logo=powerbi&logoColor=black)](https://powerbi.microsoft.com/)
 
-Ce projet construit un pipeline de données et de machine learning dans Microsoft Fabric pour prédire la demande de taxis à New York.
+Pipeline de données et de machine learning réalisé avec **Microsoft Fabric**. Le projet transforme les courses de taxis et les données météo en indicateurs horaires par zone de Manhattan, entraîne des modèles de prévision et expose les résultats pour l’analyse.
 
-L'objectif est d'estimer, **heure par heure**, le nombre de prises en charge (`pickup_count`) dans **5 zones de Manhattan** : Times Square / Theatre District (230), Midtown Center (161), Upper East Side South (237), Penn Station / Madison Sq West (186) et Financial District North (87). Les données utilisées couvrent l'année **2025** et combinent les courses de taxis, la météo et des variables calendaires.
+## Besoin métier
 
-## Technologies utilisées
+Les équipes qui pilotent l’offre de taxis ont besoin d’anticiper les périodes et les lieux où les prises en charge vont augmenter. Une prévision horaire aide à repérer les pics d’activité et à mieux répartir les véhicules.
 
-- **Microsoft Fabric** et **OneLake Lakehouse** pour stocker les données.
-- **Python** et **PySpark / Spark SQL** pour le traitement des données.
-- **Delta Lake** pour les tables Silver et Gold ; fichiers **Parquet** et **JSON** en Bronze.
-- **NYC TLC Yellow Taxi** comme source des courses de taxis.
-- **Open-Meteo Historical Forecast API** comme source météo.
-- **Spark MLlib** (`RandomForestRegressor`, `GBTRegressor`) et une Baseline pour les modèles.
-- **MLflow** pour le suivi des expériences.
+Le projet estime le nombre de prises en charge (`pickup_count`) par heure pour cinq zones TLC :
 
-## Architecture Medallion
+| Identifiant TLC | Zone |
+| ---: | --- |
+| 230 | Times Square / Theatre District |
+| 161 | Midtown Center |
+| 237 | Upper East Side South |
+| 186 | Penn Station / Madison Sq West |
+| 87 | Financial District North |
 
-| Couche | Contenu | Résultat |
-| --- | --- | --- |
-| **Bronze** | Fichiers sources bruts, conservés sans transformation : 12 Parquet mensuels NYC TLC et 60 JSON météo (5 zones × 12 mois). | Données d'origine immuables et journaux d'ingestion. |
-| **Silver** | Nettoyage et normalisation avec PySpark : suppression des `NULL`, `NaN`, doublons et trajets invalides ; restriction à 2025 et aux 5 zones. | `silver.taxi_trips` : **6 613 032** trajets ; `silver.weather_hourly` : **43 800** observations. |
-| **Gold** | Une ligne par **zone × heure locale**, avec la cible, la météo et les variables calendaires. | `gold.taxi_demand_features` : **43 800** lignes et 22 colonnes ; tables de modèles et de prédictions. |
+Les données couvrent 2025. Les courses fournissent la demande observée ; la météo et les variables calendaires apportent du contexte pour expliquer ses variations.
 
-La table Gold sert à la fois à l'entraînement, à l'évaluation des modèles et à l'inférence.
+## Architecture technique
 
-## Structure du dépôt
+Le stockage suit l’architecture **Medallion** dans un Lakehouse Microsoft Fabric / OneLake. Les notebooks PySpark assurent les transformations et écrivent les tables au format Delta.
+
+![Pipeline Fabric d’ingestion, préparation et entraînement](imgs/pipeline1.png)
+
+### Flux de données
 
 ```text
-.
-├── README.md
-├── 05_ml_experiments.ipynb
-├── 06_batch_inference.ipynb
-└── Data preparation/
-    ├── 01_ingestion_bronze_nyc_taxi_2025.ipynb
-    ├── 02_ingestion_bronze_weather_5_zones_taxi_manhattan_2025.ipynb
-    ├── 03_silver_data_processing.ipynb
-    └── 04_gold_feature_engineering.ipynb
+NYC TLC Yellow Taxi ──┐
+                      ├─> Bronze ─> Silver ─> Gold ─> modèles et prédictions ─> Power BI
+Open-Meteo ───────────┘
 ```
 
-| Notebook | Rôle |
+| Couche | Traitement et contenu |
 | --- | --- |
-| `01_ingestion_bronze_nyc_taxi_2025.ipynb` | Télécharge les fichiers Parquet mensuels NYC TLC 2025 dans la couche Bronze, avec vérification des signatures et journal d'ingestion. |
-| `02_ingestion_bronze_weather_5_zones_taxi_manhattan_2025.ipynb` | Récupère les réponses JSON horaires d'Open-Meteo pour les 5 zones et valide les 60 fichiers. |
-| `03_silver_data_processing.ipynb` | Analyse la qualité des données, applique les règles de nettoyage et écrit les deux tables Delta Silver. |
-| `04_gold_feature_engineering.ipynb` | Construit la grille zone-heure, joint les pickups et la météo, crée les variables temporelles et prépare la Baseline. |
-| `05_ml_experiments.ipynb` | Compare Baseline, Random Forest et GBT, puis journalise les expériences dans MLflow. |
-| `06_batch_inference.ipynb` | Génère les prévisions des 24 prochaines heures avec la Baseline et les enregistre dans une table Delta. |
+| **Bronze** | Fichiers mensuels Parquet NYC TLC et réponses JSON horaires Open-Meteo conservés dans OneLake. |
+| **Silver** | Nettoyage avec PySpark : sélection des cinq zones et de 2025, traitement des valeurs manquantes et doublons, contrôles de qualité. Les courses et la météo sont stockées dans `silver.taxi_trips` et `silver.weather_hourly`. |
+| **Gold** | Agrégation des pickups par zone et heure, création d’une grille horaire dense, jointure météo et calcul des attributs calendaires et historiques. La table centrale est `gold.taxi_demand_features`. |
+| **ML / prédictions** | Entraînement Random Forest et GBT avec Spark MLlib, suivi MLflow, sélection du modèle et génération de prédictions. Les notebooks d’inférence écrivent dans le schéma `prediction`. |
+| **BI** | Préparation de dimensions et de coordonnées de zones pour relier les résultats à un modèle sémantique et les visualiser dans Power BI. |
 
-## Comparaison et optimisation des modèles
+### Technologies et sources
 
-Les données sont séparées dans l'ordre du temps :
+- **Microsoft Fabric**, Lakehouse et **OneLake** pour l’environnement de calcul et le stockage.
+- **Python**, **PySpark** et Spark SQL pour l’ingestion, le nettoyage, l’agrégation et l’entraînement distribué.
+- **Delta Lake** pour les tables structurées ; **Parquet** et **JSON** pour les sources Bronze.
+- **NYC TLC Yellow Taxi** pour les trajets et **Open-Meteo** pour les observations / prévisions météo.
+- **Spark MLlib** (`RandomForestRegressor`, `GBTRegressor`) et **MLflow** pour entraîner, comparer et suivre les modèles.
+- **Power BI** pour l’exploration des indicateurs et des prédictions.
 
-- **Train** : janvier à août 2025 — 29 160 lignes ;
-- **Validation** : septembre à octobre 2025 — 7 320 lignes ;
-- **Test** : novembre à décembre 2025 — 7 320 lignes.
+## Notebooks du dépôt
 
-La comparaison est faite sur la **validation**. Les métriques utilisées sont **MAE**, **RMSE** et **WAPE** ; les prédictions négatives sont ramenées à zéro.
+Exécuter les notebooks dans l’ordre indiqué, dans un espace Fabric avec le Lakehouse attendu attaché par défaut.
 
-Les étapes testées sont :
+| Étape | Notebook | Rôle |
+| --- | --- | --- |
+| 1 | [`Data preparation/01_ingestion_bronze_nyc_taxi_2025.ipynb`](Data%20preparation/01_ingestion_bronze_nyc_taxi_2025.ipynb) | Ingestion des fichiers mensuels NYC TLC en Bronze. |
+| 2 | [`Data preparation/02_ingestion_bronze_weather_5_zones_taxi_manhattan_2025.ipynb`](Data%20preparation/02_ingestion_bronze_weather_5_zones_taxi_manhattan_2025.ipynb) | Récupération des données météo pour les cinq zones. |
+| 3 | [`Data preparation/03_silver_data_processing.ipynb`](Data%20preparation/03_silver_data_processing.ipynb) | Contrôle qualité, nettoyage et création des tables Silver. |
+| 4 | [`Data preparation/04_gold_feature_engineering_option_B.ipynb`](Data%20preparation/04_gold_feature_engineering_option_B.ipynb) | Agrégation zone-heure, jointure météo, calendrier et variables historiques. |
+| 5 | [`model training/05_RandomForest_PySparkML_MLflow_training.ipynb`](model%20training/05_RandomForest_PySparkML_MLflow_training.ipynb) | Entraînement, validation chronologique, recherche de paramètres et suivi MLflow du Random Forest. |
+| 6 | [`model training/05_GBT_PySparkML_MLflow_training.ipynb`](model%20training/05_GBT_PySparkML_MLflow_training.ipynb) | Même démarche d’entraînement et de suivi pour le GBT. |
+| 7 | [`predictions/06_model_selection.ipynb`](predictions/06_model_selection.ipynb) | Comparaison des modèles et enregistrement du modèle sélectionné. |
+| 8 | [`predictions/07_inference_feature_engineering.ipynb`](predictions/07_inference_feature_engineering.ipynb) | Préparation des caractéristiques météo et calendaires pour l’inférence à venir. |
+| 9 | [`predictions/08_hourly_prediction.ipynb`](predictions/08_hourly_prediction.ipynb) | Calcul et persistance des prévisions horaires courantes. |
+| 10 | [`predictions/09_historical_prediction.ipynb`](predictions/09_historical_prediction.ipynb) | Calcul des prédictions rétrospectives sur la période de test. |
+| BI | [`BI/BI_prep .ipynb`](BI/BI_prep%20.ipynb) | Préparation des dimensions de zones et de leurs coordonnées pour Power BI. |
 
-1. Baseline : moyennes par zone/jour/heure, zone/heure, zone, puis moyenne globale en secours.
-2. Random Forest et GBT avec 19 variables.
-3. Sélection des 10 variables les plus importantes.
-4. Réglage des hyperparamètres du Random Forest (`RF_10_reference`, `RF_A`, `RF_B`, `RF_C`, `RF_D`).
-5. Feature engineering : heures de pointe, nuit, jours fériés et moyenne historique strictement passée.
+## Modélisation et évaluation
 
-Les configurations et métriques sont enregistrées dans l'expérience MLflow `nyc_taxi_demand_ml_experiments_v1`.
+La cible est le nombre de pickups dans une zone pour une heure donnée. Les variables d’entrée comprennent notamment la zone, l’heure, le jour de la semaine, le mois, les indicateurs de week-end / jours fériés / heures de pointe / nuit, une composante horaire cyclique, une moyenne historique de demande et les mesures météo.
 
-## Résultats obtenus
+La séparation des données respecte l’ordre temporel : les périodes passées servent à l’apprentissage et à la validation, et **novembre–décembre 2025** constitue la période de test tenue à l’écart de la sélection du modèle. Les notebooks calculent la **MAE**, la **RMSE** et la **WAPE**. Les modèles Spark sont suivis dans MLflow, avec paramètres, métriques et importance des variables.
 
-Résultats sur la période de validation :
+### Résultats affichés
 
-| Modèle / configuration | MAE | RMSE | WAPE |
+Le visuel ci-dessous reprend les scores comparatifs Random Forest et GBT présents dans le dossier `imgs/` :
+
+![Comparaison des performances Random Forest et GBT](imgs/performance-models.png)
+
+| Modèle | MAE | RMSE | WAPE |
 | --- | ---: | ---: | ---: |
-| **Baseline** | **25,37** | **43,12** | **15,95 %** |
-| Random Forest — 19 variables | 34,20 | 55,63 | 21,50 % |
-| GBT — 19 variables | 36,20 | 56,45 | 22,76 % |
-| Random Forest — 10 variables | 28,73 | 46,84 | 18,06 % |
-| GBT — 10 variables | 43,25 | 66,32 | 27,19 % |
-| Random Forest — meilleur tuning (`RF_B`) | 27,14 | 45,69 | 17,06 % |
-| Random Forest — toutes les améliorations (`RF_all`) | 26,02 | 43,92 | 16,36 % |
+| Random Forest | 34,58 | 59,84 | 22,59 % |
+| GBT | 35,61 | 64,56 | 23,26 % |
 
-Le notebook note aussi les gains successifs du Random Forest : **-16,0 %** après sélection des variables, **-5,52 %** après tuning et **-4,12 %** après feature engineering. Malgré ces améliorations, la Baseline reste la meilleure sur la validation.
+Sur ces résultats, le Random Forest obtient les erreurs les plus faibles pour les trois métriques. La MAE représente l’erreur absolue moyenne en pickups par zone et par heure ; la RMSE pénalise davantage les erreurs importantes ; la WAPE rapporte l’erreur absolue totale à la demande observée totale.
 
-Pour l'évaluation finale, la Baseline est réentraînée sur **Train + Validation** (36 480 lignes), puis testée sur novembre-décembre 2025 :
+## Résultats et visualisations
 
-- **MAE : 37,25**
-- **RMSE : 63,49**
-- **WAPE : 24,33 %**
+Les notebooks construisent une table Gold contenant une ligne par zone et heure sur la période étudiée, ainsi que des tables de prédictions pour l’évaluation historique et l’inférence. Le rapport Power BI permet de consulter les résultats par zone, période et modèle.
 
-**Choix de la Baseline :** elle obtient la plus faible MAE et le plus faible WAPE en validation, avec une structure simple de moyennes par zone, jour et heure. Le jeu de test n'a pas servi à sélectionner le modèle. Ses paramètres sont sauvegardés dans les tables `gold.ml_baseline_v2_full`, `gold.ml_baseline_v2_hour`, `gold.ml_baseline_v2_zone` et `gold.ml_baseline_v2_global` ; les prédictions de test sont dans `gold.ml_test_predictions`.
+![Exemple de tableau de bord Power BI](imgs/dash.png)
 
-## Batch Inference
+Les captures suivantes documentent le pipeline exécuté et sa planification dans Fabric :
 
-Le notebook `06_batch_inference.ipynb` utilise la Baseline entraînée, sans réentraînement :
+![Vue du pipeline Fabric](imgs/pipeline2.png)
 
-1. Il génère les **24 prochaines heures entières** à partir de l'heure UTC courante, puis les convertit en heure locale `America/New_York`.
-2. Il croise ces 24 heures avec les 5 zones, soit une grille de **120 lignes**.
-3. Il calcule `hour_of_day` et `day_of_week`, puis applique les moyennes de la Baseline dans cet ordre : zone + jour + heure, zone + heure, zone, moyenne globale lue dans la table Gold.
-4. Il force les prédictions à être positives ou nulles et ajoute `model_name = Baseline`, `model_version = v2` et `generated_at_utc`.
-5. Il vérifie les 120 lignes, 120 clés uniques, 5 zones, 24 heures et l'absence de prédictions nulles avant d'écrire dans `gold.taxi_demand_predictions` en mode `append`.
+![Configuration de planification du pipeline](imgs/planification1.png)
 
-Si la table de prédictions n'existe pas encore, elle est créée lors de la première exécution.
+![Deuxième vue de planification](imgs/planification2.png)
 
-## Prochaines étapes
+![Modèle sémantique Power BI](imgs/simantic%20model.png)
 
-- **Orchestration :** créer un pipeline ou une planification Microsoft Fabric pour enchaîner les notebooks ; le notebook 01 indique qu'une exécution programmée nécessite une configuration séparée.
-- **Power BI :** construire des tableaux de bord sur les tables Gold de demande, de prédictions de test et de prévisions batch.
-- **Gouvernance :** documenter les accès et les règles de qualité ; revoir la suppression stricte des lignes contenant un `NULL`, vérifier la correspondance des points météo avec les zones TLC et prévenir le risque de fuite temporelle des *historical forecasts*.
-- **Data Lineage :** les journaux JSON actuels sont des audits d'ingestion et non une lignée au niveau des colonnes ; il reste à activer et compléter la lignée dans Microsoft Fabric.
+## Points d’attention
+
+- La météo historique utilisée pour l’apprentissage représente des observations passées. Pour l’inférence, le notebook dédié interroge une prévision météo et construit les caractéristiques à l’heure cible.
+- Les coordonnées météo sont des points représentatifs des zones. Leur précision et leur cohérence avec les zones TLC méritent une validation métier.
+- Le nettoyage Silver supprime notamment les lignes comportant des valeurs manquantes. Cette règle stricte peut écarter des trajets valides ; les rapports d’audit doivent être examinés avant de relancer une écriture en mode remplacement.
+- Les heures locales de la grille ne distinguent pas les deux occurrences de l’heure lors du changement d’heure d’automne. Une utilisation opérationnelle sensible à cette distinction doit s’appuyer sur des horodatages désambiguïsés.
+- Les notebooks sont conçus pour Fabric et dépendent des tables Delta et des services externes mentionnés. Ils ne s’exécutent pas tels quels dans un environnement Python local sans adaptation.
+
+## Améliorations possibles
+
+- Orchestrer automatiquement les notebooks dans un pipeline Fabric et superviser les exécutions.
+- Valider régulièrement la qualité des données, la couverture météo et la dérive des erreurs par zone.
+- Confirmer les conventions de calendrier, les coordonnées météo et la gestion du changement d’heure avec les utilisateurs métier.
+- Enrichir le rapport Power BI avec les prévisions courantes et des indicateurs de qualité opérationnelle.
