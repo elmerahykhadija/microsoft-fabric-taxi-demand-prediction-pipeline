@@ -28,7 +28,7 @@ Les données couvrent 2025. Les courses fournissent la demande observée ; la m�
 ## Architecture technique
 
 Le stockage suit l’architecture **Medallion** dans un Lakehouse Microsoft Fabric / OneLake. Les notebooks PySpark assurent les transformations et écrivent les tables au format Delta.
-
+![Architecture](imgs/Architecture des pipelines de données NYC Taxi.png)
 ![Pipeline Fabric d’ingestion, préparation et entraînement](imgs/pipeline1.png)
 
 ### Flux de données
