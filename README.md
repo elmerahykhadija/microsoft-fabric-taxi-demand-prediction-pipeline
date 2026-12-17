@@ -1,4 +1,4 @@
-# Prévision de la demande de taxis à New York
+# New York Taxi Demand Forecasting
 
 [![Microsoft Fabric](https://img.shields.io/badge/Microsoft%20Fabric-742774?logo=microsoft-fabric&logoColor=white)](https://www.microsoft.com/microsoft-fabric)
 [![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)](https://www.python.org/)
@@ -7,15 +7,15 @@
 [![MLflow](https://img.shields.io/badge/MLflow-0194E2?logo=mlflow&logoColor=white)](https://mlflow.org/)
 [![Power BI](https://img.shields.io/badge/Power%20BI-F2C811?logo=powerbi&logoColor=black)](https://powerbi.microsoft.com/)
 
-Pipeline de données et de machine learning réalisé avec **Microsoft Fabric**. Le projet transforme les courses de taxis et les données météo en indicateurs horaires par zone de Manhattan, entraîne des modèles de prévision et expose les résultats pour l’analyse.
+A data and machine learning pipeline built with **Microsoft Fabric**. The project transforms taxi trips and weather data into hourly indicators by Manhattan zone, trains forecasting models, and exposes the results for analysis.
 
-## Besoin métier
+## Business Need
 
-Les équipes qui pilotent l’offre de taxis ont besoin d’anticiper les périodes et les lieux où les prises en charge vont augmenter. Une prévision horaire aide à repérer les pics d’activité et à mieux répartir les véhicules.
+Taxi operations teams need to anticipate when and where pickup demand will increase. Hourly forecasting helps identify activity peaks and improve vehicle allocation.
 
-Le projet estime le nombre de prises en charge (`pickup_count`) par heure pour cinq zones TLC :
+The project estimates the number of pickups (`pickup_count`) per hour for five TLC zones:
 
-| Identifiant TLC | Zone |
+| TLC ID | Zone |
 | ---: | --- |
 | 230 | Times Square / Theatre District |
 | 161 | Midtown Center |
@@ -23,89 +23,95 @@ Le projet estime le nombre de prises en charge (`pickup_count`) par heure pour c
 | 186 | Penn Station / Madison Sq West |
 | 87 | Financial District North |
 
-Les données couvrent 2025. Les courses fournissent la demande observée ; la météo et les variables calendaires apportent du contexte pour expliquer ses variations.
+The data covers 2025. Taxi trips provide observed demand; weather and calendar variables provide context to explain demand variations.
 
-## Architecture technique
+## Technical Architecture
 
-Le stockage suit l’architecture **Medallion** dans un Lakehouse Microsoft Fabric / OneLake. Les notebooks PySpark assurent les transformations et écrivent les tables au format Delta.
+Storage follows the **Medallion** architecture in a Microsoft Fabric Lakehouse / OneLake. PySpark notebooks perform transformations and write tables in Delta format.
+
 ![Architecture](imgs/architetcure.png)
-![Pipeline Fabric d’ingestion, préparation et entraînement](imgs/pipeline1.png)
 
-### Flux de données
+![Fabric ingestion, preparation, and training pipeline](imgs/pipeline1.png)
+
+### Data Flow
 
 ```text
 NYC TLC Yellow Taxi ──┐
-                      ├─> Bronze ─> Silver ─> Gold ─> modèles et prédictions ─> Power BI
+                      ├─> Bronze ─> Silver ─> Gold ─> models and predictions ─> Power BI
 Open-Meteo ───────────┘
 ```
 
-| Couche | Traitement et contenu |
+| Layer | Processing and content |
 | --- | --- |
-| **Bronze** | Fichiers mensuels Parquet NYC TLC et réponses JSON horaires Open-Meteo conservés dans OneLake. |
-| **Silver** | Nettoyage avec PySpark : sélection des cinq zones et de 2025, traitement des valeurs manquantes et doublons, contrôles de qualité. Les courses et la météo sont stockées dans `silver.taxi_trips` et `silver.weather_hourly`. |
-| **Gold** | Agrégation des pickups par zone et heure, création d’une grille horaire dense, jointure météo et calcul des attributs calendaires et historiques. La table centrale est `gold.taxi_demand_features`. |
-| **ML / prédictions** | Entraînement Random Forest et GBT avec Spark MLlib, suivi MLflow, sélection du modèle et génération de prédictions. Les notebooks d’inférence écrivent dans le schéma `prediction`. |
-| **BI** | Préparation de dimensions et de coordonnées de zones pour relier les résultats à un modèle sémantique et les visualiser dans Power BI. |
+| **Bronze** | Monthly NYC TLC Parquet files and hourly Open-Meteo JSON responses retained in OneLake. |
+| **Silver** | PySpark cleaning: selection of the five zones and 2025 data, missing-value and duplicate handling, and quality checks. Trips and weather are stored in `silver.taxi_trips` and `silver.weather_hourly`. |
+| **Gold** | Aggregation of pickups by zone and hour, creation of a dense hourly grid, weather join, and calculation of calendar and historical features. The main table is `gold.taxi_demand_features`. |
+| **ML / predictions** | Random Forest and GBT training with Spark MLlib, MLflow tracking, model selection, and prediction generation. Inference notebooks write to the `prediction` schema. |
+| **BI** | Preparation of zone dimensions and coordinates to connect the results to a semantic model and visualize them in Power BI. |
 
-### Technologies et sources
+### Technologies and Sources
 
-- **Microsoft Fabric**, Lakehouse et **OneLake** pour l’environnement de calcul et le stockage.
-- **Python**, **PySpark** et Spark SQL pour l’ingestion, le nettoyage, l’agrégation et l’entraînement distribué.
-- **Delta Lake** pour les tables structurées ; **Parquet** et **JSON** pour les sources Bronze.
-- **NYC TLC Yellow Taxi** pour les trajets et **Open-Meteo** pour les observations / prévisions météo.
-- **Spark MLlib** (`RandomForestRegressor`, `GBTRegressor`) et **MLflow** pour entraîner, comparer et suivre les modèles.
-- **Power BI** pour l’exploration des indicateurs et des prédictions.
+- **Microsoft Fabric**, Lakehouse, and **OneLake** for the compute environment and storage.
+- **Python**, **PySpark**, and Spark SQL for ingestion, cleaning, aggregation, and distributed training.
+- **Delta Lake** for structured tables; **Parquet** and **JSON** for the Bronze sources.
+- **NYC TLC Yellow Taxi** for trips and **Open-Meteo** for weather observations and forecasts.
+- **Spark MLlib** (`RandomForestRegressor`, `GBTRegressor`) and **MLflow** for training, comparing, and tracking models.
+- **Power BI** for exploring indicators and predictions.
 
-## Notebooks du dépôt
+## Repository Notebooks
 
-Exécuter les notebooks dans l’ordre indiqué, dans un espace Fabric avec le Lakehouse attendu attaché par défaut.
+Run the notebooks in the order below in a Fabric workspace with the expected Lakehouse attached by default.
 
-| Étape | Notebook | Rôle |
+| Step | Notebook | Purpose |
 | --- | --- | --- |
-| 1 | [`Data preparation/01_ingestion_bronze_nyc_taxi_2025.ipynb`](Data%20preparation/01_ingestion_bronze_nyc_taxi_2025.ipynb) | Ingestion des fichiers mensuels NYC TLC en Bronze. |
-| 2 | [`Data preparation/02_ingestion_bronze_weather_5_zones_taxi_manhattan_2025.ipynb`](Data%20preparation/02_ingestion_bronze_weather_5_zones_taxi_manhattan_2025.ipynb) | Récupération des données météo pour les cinq zones. |
-| 3 | [`Data preparation/03_silver_data_processing.ipynb`](Data%20preparation/03_silver_data_processing.ipynb) | Contrôle qualité, nettoyage et création des tables Silver. |
-| 4 | [`Data preparation/04_gold_feature_engineering_option_B.ipynb`](Data%20preparation/04_gold_feature_engineering_option_B.ipynb) | Agrégation zone-heure, jointure météo, calendrier et variables historiques. |
-| 5 | [`model training/05_RandomForest_PySparkML_MLflow_training.ipynb`](model%20training/05_RandomForest_PySparkML_MLflow_training.ipynb) | Entraînement, validation chronologique, recherche de paramètres et suivi MLflow du Random Forest. |
-| 6 | [`model training/05_GBT_PySparkML_MLflow_training.ipynb`](model%20training/05_GBT_PySparkML_MLflow_training.ipynb) | Même démarche d’entraînement et de suivi pour le GBT. |
-| 7 | [`predictions/06_model_selection.ipynb`](predictions/06_model_selection.ipynb) | Comparaison des modèles et enregistrement du modèle sélectionné. |
-| 8 | [`predictions/07_inference_feature_engineering.ipynb`](predictions/07_inference_feature_engineering.ipynb) | Préparation des caractéristiques météo et calendaires pour l’inférence à venir. |
-| 9 | [`predictions/08_hourly_prediction.ipynb`](predictions/08_hourly_prediction.ipynb) | Calcul et persistance des prévisions horaires courantes. |
-| 10 | [`predictions/09_historical_prediction.ipynb`](predictions/09_historical_prediction.ipynb) | Calcul des prédictions rétrospectives sur la période de test. |
-| BI | [`BI/BI_prep .ipynb`](BI/BI_prep%20.ipynb) | Préparation des dimensions de zones et de leurs coordonnées pour Power BI. |
+| 1 | [`Data preparation/01_ingestion_bronze_nyc_taxi_2025.ipynb`](Data%20preparation/01_ingestion_bronze_nyc_taxi_2025.ipynb) | Ingest monthly NYC TLC files into the Bronze layer. |
+| 2 | [`Data preparation/02_ingestion_bronze_weather_5_zones_taxi_manhattan_2025.ipynb`](Data%20preparation/02_ingestion_bronze_weather_5_zones_taxi_manhattan_2025.ipynb) | Retrieve weather data for the five zones. |
+| 3 | [`Data preparation/03_silver_data_processing.ipynb`](Data%20preparation/03_silver_data_processing.ipynb) | Perform quality checks, cleaning, and Silver table creation. |
+| 4 | [`Data preparation/04_gold_feature_engineering_option_B.ipynb`](Data%20preparation/04_gold_feature_engineering_option_B.ipynb) | Aggregate demand by zone and hour and join weather, calendar, and historical features. |
+| 5 | [`model training/05_RandomForest_PySparkML_MLflow_training.ipynb`](model%20training/05_RandomForest_PySparkML_MLflow_training.ipynb) | Train, validate chronologically, tune, and track Random Forest with MLflow. |
+| 6 | [`model training/05_GBT_PySparkML_MLflow_training.ipynb`](model%20training/05_GBT_PySparkML_MLflow_training.ipynb) | Perform the same training and tracking workflow for GBT. |
+| 7 | [`predictions/06_model_selection.ipynb`](predictions/06_model_selection.ipynb) | Compare models and register the selected model. |
+| 8 | [`predictions/07_inference_feature_engineering.ipynb`](predictions/07_inference_feature_engineering.ipynb) | Prepare weather and calendar features for future inference. |
+| 9 | [`predictions/08_hourly_prediction.ipynb`](predictions/08_hourly_prediction.ipynb) | Compute and persist current hourly forecasts. |
+| 10 | [`predictions/09_historical_prediction.ipynb`](predictions/09_historical_prediction.ipynb) | Compute retrospective predictions for the test period. |
+| BI | [`BI/BI_prep .ipynb`](BI/BI_prep%20.ipynb) | Prepare zone dimensions and coordinates for Power BI. |
 
-## Modélisation et évaluation
+## Modeling and Evaluation
 
-La cible est le nombre de pickups dans une zone pour une heure donnée. Les variables d’entrée comprennent notamment la zone, l’heure, le jour de la semaine, le mois, les indicateurs de week-end / jours fériés / heures de pointe / nuit, une composante horaire cyclique, une moyenne historique de demande et les mesures météo.
+The target is the number of pickups in a given zone during a given hour. Input features include the zone, hour, day of week, month, weekend / holiday / rush-hour / night indicators, a cyclic hourly component, historical average demand, and weather measurements.
 
-La séparation des données respecte l’ordre temporel : les périodes passées servent à l’apprentissage et à la validation, et **novembre–décembre 2025** constitue la période de test tenue à l’écart de la sélection du modèle. Les notebooks calculent la **MAE**, la **RMSE** et la **WAPE**. Les modèles Spark sont suivis dans MLflow, avec paramètres, métriques et importance des variables.
+Data splitting respects chronological order: earlier periods are used for training and validation, and **November–December 2025** is held out as the test period for final model evaluation. The notebooks calculate **MAE**, **RMSE**, and **WAPE**. Spark models are tracked in MLflow with parameters, metrics, and feature importance.
 
-### Résultats affichés
+### Reported Results
 
-Le visuel ci-dessous reprend les scores comparatifs Random Forest et GBT présents dans le dossier `imgs/` :
+The visual below compares the Random Forest and GBT scores available in the `imgs/` folder:
 
-![Comparaison des performances Random Forest et GBT](imgs/performance-models.png)
+![Random Forest and GBT performance comparison](imgs/performance-models.png)
 
-| Modèle | MAE | RMSE | WAPE |
+| Model | MAE | RMSE | WAPE |
 | --- | ---: | ---: | ---: |
-| Random Forest | 34,58 | 59,84 | 22,59 % |
-| GBT | 35,61 | 64,56 | 23,26 % |
+| Random Forest | 34.58 | 59.84 | 22.59% |
+| GBT | 35.61 | 64.56 | 23.26% |
 
-Sur ces résultats, le Random Forest obtient les erreurs les plus faibles pour les trois métriques. La MAE représente l’erreur absolue moyenne en pickups par zone et par heure ; la RMSE pénalise davantage les erreurs importantes ; la WAPE rapporte l’erreur absolue totale à la demande observée totale.
+Random Forest achieves the lowest error across all three metrics. MAE represents average absolute error in pickups per zone and hour; RMSE gives greater weight to large errors; WAPE expresses total absolute error as a percentage of total observed demand.
 
-## Résultats et visualisations
+## Results and Visualizations
 
-Les notebooks construisent une table Gold contenant une ligne par zone et heure sur la période étudiée, ainsi que des tables de prédictions pour l’évaluation historique et l’inférence. Le rapport Power BI permet de consulter les résultats par zone, période et modèle.
+The notebooks create a Gold table containing one row per zone and hour over the studied period, along with prediction tables for historical evaluation and inference. The Power BI report lets users explore results by zone, period, and model.
 
-![Exemple de tableau de bord Power BI](imgs/dash.png)
+![Power BI dashboard example](imgs/dash.png)
 
-Les captures suivantes documentent le pipeline exécuté et sa planification dans Fabric :
+The following screenshots document the executed pipeline and its scheduling in Fabric:
 
-![Vue du pipeline Fabric](imgs/pipeline2.png)
+![Fabric pipeline view](imgs/pipeline2.png)
 
-![Configuration de planification du pipeline](imgs/planification1.png)
+![Pipeline scheduling configuration](imgs/planification1.png)
 
-![Deuxième vue de planification](imgs/planification2.png)
+![Second scheduling view](imgs/planification2.png)
 
-![Modèle sémantique Power BI](imgs/simantic%20model.png)
+![Power BI semantic model](imgs/simantic%20model.png)
+
+## Created by
+
+**Khadija El Merahy & Ghizlane Aitelhaj**
 
